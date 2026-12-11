@@ -28,5 +28,5 @@ Key conventions in `game.js`:
 
 ## Gotchas
 
-- `README.md` is **stale**: it advertises power-ups and special asteroid types ("estrella fugaz") that do not exist anywhere in `game.js`. Trust code over README; if adding those features, this is the gap.
 - Comments and UI copy are in **Spanish** (e.g. canvas overlay text, HUD labels like "NIVEL"). Keep new comments, HUD strings, and README updates in Spanish to match the project.
+- The power-up system is intentionally **single-type** (`PowerUp` class + `SPEED_BOOST_*` constants): one buff, one active on field. The spawn is **event-driven, not timed**: destroying an asteroid (bullet collision in `update()`) drops one at the asteroid's position if none is active. Adding more power-up types is a deliberate change — don't accumulate ad-hoc arrays.
