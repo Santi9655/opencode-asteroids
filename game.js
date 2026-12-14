@@ -101,6 +101,11 @@ class Asteroid {
     ];
   }
 
+  // Puntos al destruirlo (la Estrella Fugaz los triplica)
+  getPoints() {
+    return POINTS[this.size];
+  }
+
   draw() {
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -283,6 +288,69 @@ class PowerUp {
   }
 }
 
+// ── Asteroide especial: Estrella Fugaz ───────────────────────────────────────
+const SHOOTING_STAR_SPEED_MULT = 2.5; // multiplicador de velocidad sobre su tamaño
+const SHOOTING_STAR_TTL        = 8;   // segundos de vida
+const SHOOTING_STAR_BLINK      = 2;   // segundos finales de parpadeo y desvanecimiento
+const SHOOTING_STAR_SPAWN_MEAN = 12;  // segundos promedio entre apariciones
+const SHOOTING_STAR_TRAIL_COLOR = '80, 220, 255';   // estela cian
+
+class ShootingStar extends Asteroid {
+  constructor(x, y, size) {
+    super(x, y, size);
+    this.vx *= SHOOTING_STAR_SPEED_MULT;
+    this.vy *= SHOOTING_STAR_SPEED_MULT;
+    this.ttl = SHOOTING_STAR_TTL;
+  }
+
+  getPoints() {
+    return POINTS[this.size] * 3;
+  }
+
+  // Objeto efímero: nunca se divide en hijos
+  split() {
+    return [];
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  draw() {
+    // Últimos segundos: parpadea y se desvanece
+    if (this.ttl < SHOOTING_STAR_BLINK) {
+      if (Math.floor(this.ttl * 8) % 2 === 0) return;
+      ctx.globalAlpha = this.ttl / SHOOTING_STAR_BLINK;
+    }
+
+    // Estrella de 5 puntas giratoria (silueta vectorial, como el resto del juego)
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rot);
+    ctx.strokeStyle = '#ffd642';
+    ctx.lineWidth   = 1.5;
+    ctx.lineJoin    = 'round';
+    const R = this.radius;
+    const r = R * 0.4;   // radio interior de la punta
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const rad = i % 2 === 0 ? R : r;
+      const px  = Math.cos(ang) * rad;
+      const py  = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.globalAlpha = 1;
+  }
+}
+
 // ── Estado del juego ──────────────────────────────────────────────────────────
 let ship, bullets, asteroids, particles, powerups;
 let score, lives, level;
@@ -316,6 +384,17 @@ function initGame() {
 
 function spawnPowerUp(x, y) {
   powerups.push(new PowerUp(x, y));
+}
+
+// Estrella fugaz lejos de la nave, con tamaño aleatorio 1–3
+function spawnShootingStar() {
+  const SAFE_DIST = 150;
+  let x, y;
+  do {
+    x = rand(0, W);
+    y = rand(0, H);
+  } while (Math.hypot(x - ship.x, y - ship.y) < SAFE_DIST);
+  asteroids.push(new ShootingStar(x, y, randInt(1, 3)));
 }
 
 function nextLevel() {
@@ -375,6 +454,16 @@ function update(dt) {
   particles = particles.filter(p => !p.dead);
   powerups  = powerups.filter(pu => !pu.dead);
 
+  // Estela cian de la estrella fugaz
+  for (const a of asteroids)
+    if (a instanceof ShootingStar && Math.random() < 0.5)
+      particles.push(new Particle(a.x, a.y, SHOOTING_STAR_TRAIL_COLOR));
+
+  // Estrella fugaz: aparición temporizada (media ~12 s, solo si no hay una activa)
+  if (Math.random() < 1 - Math.exp(-dt / SHOOTING_STAR_SPAWN_MEAN)
+      && !asteroids.some(a => a instanceof ShootingStar))
+    spawnShootingStar();
+
   // Bala vs asteroide
   const newAsteroids = [];
   for (const b of bullets) {
@@ -382,7 +471,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += a.getPoints();
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
         // El power-up aparece donde se destruyó el asteroide (máx. 1 activo)
