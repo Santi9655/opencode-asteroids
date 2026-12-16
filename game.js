@@ -138,6 +138,7 @@ class Ship {
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.speedBoost    = 0;
+    this.tripleShot    = 0;
     this.dead          = false;
   }
 
@@ -146,6 +147,7 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedBoost    > 0) this.speedBoost    -= dt;
+    if (this.tripleShot    > 0) this.tripleShot    -= dt;
 
     const ROT        = 3.5;      // rad/s
     const BASE_THRUST = 260;     // px/s²
@@ -173,6 +175,12 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    // Ráfaga triple: 3 balas en abanico (centro ±12°)
+    if (this.tripleShot > 0) {
+      const SPREAD = 0.2;
+      return [-SPREAD, 0, SPREAD].map(
+        da => new Bullet(ox, oy, this.angle + da));
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -248,9 +256,14 @@ class Particle {
 // ── Power-Up "Velocidad" ─────────────────────────────────────────────────────
 const SPEED_BOOST_TIME = 5;    // s de duración del efecto
 const SPEED_BOOST_MULT = 1.8;  // multiplicador del empuje
+const TRIPLE_SHOT_TIME = 5;    // s de duración del efecto
+
+const POWERUP_SPEED  = 'SPEED';
+const POWERUP_TRIPLE = 'TRIPLE';
 
 class PowerUp {
-  constructor(x, y) {
+  constructor(x, y, kind = POWERUP_SPEED) {
+    this.kind = kind;
     this.x      = x;
     this.y      = y;
     this.radius = 14;
@@ -269,20 +282,32 @@ class PowerUp {
   }
 
   draw() {
-    // Triple chevron »», con pulso suave
     const pulse = 1 + Math.sin(this.t * 6) * 0.08;
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.strokeStyle = '#ffd642';
     ctx.lineWidth   = 2;
     ctx.lineJoin    = 'round';
-    for (let i = -1; i <= 1; i++) {
-      const dx = i * 7 * pulse;
-      ctx.beginPath();
-      ctx.moveTo(dx - 3, -5);
-      ctx.lineTo(dx + 3,  0);
-      ctx.lineTo(dx - 3,  5);
-      ctx.stroke();
+    if (this.kind === POWERUP_SPEED) {
+      // Triple chevron »», con pulso suave
+      ctx.strokeStyle = '#ffd642';
+      for (let i = -1; i <= 1; i++) {
+        const dx = i * 7 * pulse;
+        ctx.beginPath();
+        ctx.moveTo(dx - 3, -5);
+        ctx.lineTo(dx + 3,  0);
+        ctx.lineTo(dx - 3,  5);
+        ctx.stroke();
+      }
+    } else {
+      // Tres balas en fila (una detrás de otra), con pulso suave
+      ctx.strokeStyle = '#7fd4ff';
+      for (let i = -1; i <= 1; i++) {
+        const dx = i * 8 * pulse;
+        ctx.beginPath();
+        ctx.moveTo(dx, -6);
+        ctx.lineTo(dx,  6);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -383,7 +408,8 @@ function initGame() {
 }
 
 function spawnPowerUp(x, y) {
-  powerups.push(new PowerUp(x, y));
+  const kind = Math.random() < 0.5 ? POWERUP_SPEED : POWERUP_TRIPLE;
+  powerups.push(new PowerUp(x, y, kind));
 }
 
 // Estrella fugaz lejos de la nave, con tamaño aleatorio 1–3
@@ -496,8 +522,13 @@ function update(dt) {
   for (const pu of powerups) {
     if (dist(ship, pu) < ship.radius + pu.radius) {
       pu.dead = true;
-      ship.speedBoost = SPEED_BOOST_TIME;
-      explode(pu.x, pu.y, 12, '255, 214, 0');   // destello dorado
+      if (pu.kind === POWERUP_TRIPLE) {
+        ship.tripleShot = TRIPLE_SHOT_TIME;
+        explode(pu.x, pu.y, 12, '127, 212, 255');   // destello cian
+      } else {
+        ship.speedBoost = SPEED_BOOST_TIME;
+        explode(pu.x, pu.y, 12, '255, 214, 0');   // destello dorado
+      }
     }
   }
   powerups = powerups.filter(pu => !pu.dead);
@@ -537,10 +568,17 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
+  let y = 48;
   if (ship.speedBoost > 0) {
-    ctx.fillStyle     = '#ffd642';
+    ctx.fillStyle = '#ffd642';
     ctx.textAlign = 'center';
-    ctx.fillText(`VELOCIDAD ${ship.speedBoost.toFixed(1)}s`, W / 2, 48);
+    ctx.fillText(`VELOCIDAD ${ship.speedBoost.toFixed(1)}s`, W / 2, y);
+    y += 22;
+  }
+  if (ship.tripleShot > 0) {
+    ctx.fillStyle = '#7fd4ff';
+    ctx.textAlign = 'center';
+    ctx.fillText(`TRIPLE ${ship.tripleShot.toFixed(1)}s`, W / 2, y);
   }
 }
 
