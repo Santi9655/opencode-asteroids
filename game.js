@@ -187,6 +187,7 @@ class Ship {
     this.shootCooldown = 0;
     this.speedBoost    = 0;
     this.tripleShot    = 0;
+    this.shieldActive  = 0;
     this.dead          = false;
   }
 
@@ -196,6 +197,7 @@ class Ship {
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedBoost    > 0) this.speedBoost    -= dt;
     if (this.tripleShot    > 0) this.tripleShot    -= dt;
+    if (this.shieldActive  > 0) this.shieldActive  -= dt;
 
     const ROT        = 3.5;      // rad/s
     const BASE_THRUST = 260;     // px/s²
@@ -266,6 +268,15 @@ class Ship {
     }
 
     ctx.restore();
+
+    // Escudo activo: anillo cian pulsante alrededor de la nave
+    if (this.shieldActive > 0) {
+      ctx.strokeStyle = `rgba(${SHIELD_COLOR},0.85)`;
+      ctx.lineWidth   = 2;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, SHIELD_RADIUS + rand(-1, 1), 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 }
 
@@ -302,13 +313,15 @@ class Particle {
   }
 }
 
-// ── Power-Up "Velocidad" ─────────────────────────────────────────────────────
+// ── Power-Ups ────────────────────────────────────────────────────────────────
 const SPEED_BOOST_TIME = 5;    // s de duración del efecto
 const SPEED_BOOST_MULT = 1.8;  // multiplicador del empuje
 const TRIPLE_SHOT_TIME = 5;    // s de duración del efecto
 
 const POWERUP_SPEED  = 'SPEED';
 const POWERUP_TRIPLE = 'TRIPLE';
+const POWERUP_SHIELD = 'SHIELD';
+const POWERUP_KINDS  = [POWERUP_SPEED, POWERUP_TRIPLE, POWERUP_SHIELD];
 
 class PowerUp {
   constructor(x, y, kind = POWERUP_SPEED) {
@@ -347,7 +360,7 @@ class PowerUp {
         ctx.lineTo(dx - 3,  5);
         ctx.stroke();
       }
-    } else {
+    } else if (this.kind === POWERUP_TRIPLE) {
       // Tres balas en fila (una detrás de otra), con pulso suave
       ctx.strokeStyle = '#7fd4ff';
       for (let i = -1; i <= 1; i++) {
@@ -357,10 +370,26 @@ class PowerUp {
         ctx.lineTo(dx,  6);
         ctx.stroke();
       }
+    } else {
+      // Escudo: burbuja (anillo pulsante con núcleo), mismos tonos que la burbuja de la nave
+      ctx.strokeStyle = `rgba(${SHIELD_COLOR},0.95)`;
+      ctx.lineWidth   = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(${SHIELD_COLOR},0.9)`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
 }
+
+// ── Escudo ────────────────────────────────────────────────────────────────────
+const SHIELD_TIME     = 3;   // s de duración de la burbuja
+const SHIELD_RADIUS   = 22;  // radio visual de la burbuja
+const SHIELD_COLOR    = '80, 220, 255';   // trazo cian, igual que la estela de la Estrella Fugaz
 
 // ── Asteroide especial: Estrella Fugaz ───────────────────────────────────────
 const SHOOTING_STAR_SPEED_MULT = 2.5; // multiplicador de velocidad sobre su tamaño
@@ -457,7 +486,7 @@ function initGame() {
 }
 
 function spawnPowerUp(x, y) {
-  const kind = Math.random() < 0.5 ? POWERUP_SPEED : POWERUP_TRIPLE;
+  const kind = POWERUP_KINDS[randInt(0, POWERUP_KINDS.length - 1)];
   powerups.push(new PowerUp(x, y, kind));
 }
 
@@ -561,15 +590,22 @@ function update(dt) {
   asteroids = asteroids.filter(a => !a.dead).concat(newAsteroids);
   bullets   = bullets.filter(b => !b.dead);
 
-  // Nave vs asteroide
+  // Nave vs asteroide (y Estrella Fugaz)
   if (ship.invincible <= 0) {
     for (const a of asteroids) {
       if (dist(ship, a) < ship.radius + a.radius * 0.82) {
-        killShip();
+        if (ship.shieldActive > 0) {
+          // El escudo neutraliza el asteroide: explota sin repartir hijos y sin puntos
+          a.dead = true;
+          explode(a.x, a.y, a.size * 5);
+        } else {
+          killShip();
+        }
         break;
       }
     }
   }
+  asteroids = asteroids.filter(a => !a.dead);
 
   // Nave vs power-up
   for (const pu of powerups) {
@@ -578,6 +614,9 @@ function update(dt) {
       if (pu.kind === POWERUP_TRIPLE) {
         ship.tripleShot = TRIPLE_SHOT_TIME;
         explode(pu.x, pu.y, 12, '127, 212, 255');   // destello cian
+      } else if (pu.kind === POWERUP_SHIELD) {
+        ship.shieldActive = SHIELD_TIME;
+        explode(pu.x, pu.y, 12, SHIELD_COLOR);   // destello cian
       } else {
         ship.speedBoost = SPEED_BOOST_TIME;
         explode(pu.x, pu.y, 12, '255, 214, 0');   // destello dorado
@@ -632,6 +671,12 @@ function drawHUD() {
     ctx.fillStyle = '#7fd4ff';
     ctx.textAlign = 'center';
     ctx.fillText(`TRIPLE ${ship.tripleShot.toFixed(1)}s`, W / 2, y);
+    y += 22;
+  }
+  if (ship.shieldActive > 0) {
+    ctx.fillStyle = `rgba(${SHIELD_COLOR},0.95)`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`ESCUDO ${ship.shieldActive.toFixed(1)}s`, W / 2, y);
   }
 
   if (skinToast > 0) {
