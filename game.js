@@ -29,6 +29,54 @@ const dist  = (a, b)   => Math.hypot(a.x - b.x, a.y - b.y);
 const rand  = (min, max) => min + Math.random() * (max - min);
 const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
+// ── Skins ──────────────────────────────────────────────────────────────────
+// Skin = silueta (polígono orientado a +x), color, llama del propulsor
+// y cola (x del plano trasero, origen de la llama).
+const SKINS = [
+  {
+    name:  'CLASICA',
+    pts:   [[20, 0], [-12, -9], [-7, 0], [-12, 9]],
+    color: '#fff',
+    flame: 'rgba(255, 130, 0, 0.85)',
+    tail:  -8,
+  },
+  {
+    name:  'COMETA',
+    pts:   [[20, 0], [-14, -7], [-8, 0], [-14, 7]],
+    color: '#7ef9ff',
+    flame: 'rgba(126, 249, 255, 0.85)',
+    tail:  -14,
+  },
+  {
+    name:  'MURCIELAGO',
+    pts:   [[18, 0], [2, -4], [-6, -12], [-14, -6], [-8, 0], [-14, 6], [-6, 12], [2, 4]],
+    color: '#b28bff',
+    flame: 'rgba(178, 139, 255, 0.85)',
+    tail:  -8,
+  },
+  {
+    name:  'CARGUERO',
+    pts:   [[16, 0], [-5, -12], [-15, -12], [-15, 12], [-5, 12]],
+    color: '#ffd642',
+    flame: 'rgba(255, 214, 0, 0.85)',
+    tail:  -15,
+  },
+];
+
+let skinIndex = 0;
+let skinToast = 0;   // segundos restantes para mostrar el nombre en pantalla
+
+try {
+  const saved = Number(localStorage.getItem('asteroids_skin'));
+  if (Number.isInteger(saved) && saved >= 0 && saved < SKINS.length) skinIndex = saved;
+} catch { /* sin localStorage, se queda la por defecto */ }
+
+function cycleSkin() {
+  skinIndex = (skinIndex + 1) % SKINS.length;
+  skinToast = 2.2;
+  try { localStorage.setItem('asteroids_skin', String(skinIndex)); } catch { /* ignorar */ }
+}
+
 // ── Bullet ────────────────────────────────────────────────────────────────────
 class Bullet {
   constructor(x, y, angle) {
@@ -189,19 +237,20 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const skin = SKINS[skinIndex];
+
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = skin.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
-    // Silueta clásica: triángulo con muesca trasera
+    // Silueta según la skin activa
     ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
+    ctx.moveTo(skin.pts[0][0], skin.pts[0][1]);
+    for (let i = 1; i < skin.pts.length; i++)
+      ctx.lineTo(skin.pts[i][0], skin.pts[i][1]);
     ctx.closePath();
     ctx.stroke();
 
@@ -209,10 +258,10 @@ class Ship {
     if (this.thrusting && Math.random() > 0.35) {
       const boosted = this.speedBoost > 0;
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14) * (boosted ? 1.6 : 1), 0);
-      ctx.lineTo(-8,  4);
-      ctx.strokeStyle = boosted ? 'rgba(120, 200, 255, 0.95)' : 'rgba(255, 130, 0, 0.85)';
+      ctx.moveTo(skin.tail, -4);
+      ctx.lineTo(skin.tail - rand(6, 14) * (boosted ? 1.6 : 1), 0);
+      ctx.lineTo(skin.tail,  4);
+      ctx.strokeStyle = boosted ? 'rgba(120, 200, 255, 0.95)' : skin.flame;
       ctx.stroke();
     }
 
@@ -449,6 +498,10 @@ function killShip() {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  // Cambiar skin (S) — disponible en cualquier estado
+  if (pressed('KeyS')) cycleSkin();
+  if (skinToast > 0) skinToast -= dt;
+
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     particles.forEach(p => p.update(dt));
@@ -542,7 +595,7 @@ function drawLifeIcon(x, y) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = SKINS[skinIndex].color;
   ctx.lineWidth   = 1.2;
   ctx.lineJoin    = 'round';
   ctx.beginPath();
@@ -579,6 +632,12 @@ function drawHUD() {
     ctx.fillStyle = '#7fd4ff';
     ctx.textAlign = 'center';
     ctx.fillText(`TRIPLE ${ship.tripleShot.toFixed(1)}s`, W / 2, y);
+  }
+
+  if (skinToast > 0) {
+    ctx.fillStyle = SKINS[skinIndex].color;
+    ctx.textAlign = 'center';
+    ctx.fillText(`SKIN: ${SKINS[skinIndex].name}`, W / 2, H - 26);
   }
 }
 

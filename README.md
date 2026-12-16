@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `S`       | Cambiar skin |
 
 ## Puntuación
 
@@ -45,3 +46,4 @@ Luego visita `http://localhost:3000`.
 - Partículas de explosión al destruir asteroides
 - Power-up "Velocidad" (»», amarillo): al destruir un asteroide aparece en su posición (máx. 1 activo), multiplica el empuje ×1.8 durante 5 s; la rotación y demás atributos no cambian
 - Power-up "Ráfaga Triple" (|||, cian): también aparece al destruir un asteroide (máx. 1 activo, el tipo se elige al azar); durante 5 s cada disparo emite 3 balas en abanico (una central y dos desviadas ±12°)
+- 4 skins de nave (Clásica, Cometa, Murciélago, Carguero): se ciclan con `S` y la elección se guarda en `localStorage`
