@@ -138,6 +138,8 @@ class Ship {
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.speedBoost    = 0;
+    this.shieldActive  = 0;
+    this.shieldCd      = 0;
     this.dead          = false;
   }
 
@@ -146,6 +148,14 @@ class Ship {
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
     if (this.speedBoost    > 0) this.speedBoost    -= dt;
+    if (this.shieldCd      > 0) this.shieldCd      -= dt;
+    if (this.shieldActive  > 0) {
+      this.shieldActive -= dt;
+      if (this.shieldActive <= 0) {
+        this.shieldActive = 0;
+        this.shieldCd = SHIELD_COOLDOWN;   // la recarga empieza al apagarse
+      }
+    }
 
     const ROT        = 3.5;      // rad/s
     const BASE_THRUST = 260;     // px/s²
@@ -174,6 +184,11 @@ class Ship {
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
     return [new Bullet(ox, oy, this.angle)];
+  }
+
+  tryShield() {
+    if (this.shieldCd > 0 || this.shieldActive > 0 || this.dead) return;
+    this.shieldActive = SHIELD_TIME;
   }
 
   draw() {
@@ -209,6 +224,15 @@ class Ship {
     }
 
     ctx.restore();
+
+    // Escudo activo: anillo cian pulsante alrededor de la nave
+    if (this.shieldActive > 0) {
+      ctx.strokeStyle = `rgba(${SHIELD_COLOR},0.85)`;
+      ctx.lineWidth   = 2;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, SHIELD_RADIUS + rand(-1, 1), 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 }
 
@@ -287,6 +311,12 @@ class PowerUp {
     ctx.restore();
   }
 }
+
+// ── Escudo ────────────────────────────────────────────────────────────────────
+const SHIELD_TIME     = 3;   // s de duración de la burbuja
+const SHIELD_COOLDOWN = 10;  // s de recarga tras consumirse
+const SHIELD_RADIUS   = 22;  // radio visual de la burbuja
+const SHIELD_COLOR    = '80, 220, 255';   // trazo cian, igual que la estela de la Estrella Fugaz
 
 // ── Asteroide especial: Estrella Fugaz ───────────────────────────────────────
 const SHOOTING_STAR_SPEED_MULT = 2.5; // multiplicador de velocidad sobre su tamaño
@@ -444,6 +474,9 @@ function update(dt) {
     bullets.push(...ship.tryShoot());
   }
 
+  // Activar escudo
+  if (pressed('KeyS')) ship.tryShield();
+
   ship.update(dt);
   bullets.forEach(b => b.update(dt));
   asteroids.forEach(a => a.update(dt));
@@ -482,15 +515,22 @@ function update(dt) {
   asteroids = asteroids.filter(a => !a.dead).concat(newAsteroids);
   bullets   = bullets.filter(b => !b.dead);
 
-  // Nave vs asteroide
+  // Nave vs asteroide (y Estrella Fugaz)
   if (ship.invincible <= 0) {
     for (const a of asteroids) {
       if (dist(ship, a) < ship.radius + a.radius * 0.82) {
-        killShip();
+        if (ship.shieldActive > 0) {
+          // El escudo neutraliza el asteroide: explota sin repartir hijos y sin puntos
+          a.dead = true;
+          explode(a.x, a.y, a.size * 5);
+        } else {
+          killShip();
+        }
         break;
       }
     }
   }
+  asteroids = asteroids.filter(a => !a.dead);
 
   // Nave vs power-up
   for (const pu of powerups) {
@@ -541,6 +581,17 @@ function drawHUD() {
     ctx.fillStyle     = '#ffd642';
     ctx.textAlign = 'center';
     ctx.fillText(`VELOCIDAD ${ship.speedBoost.toFixed(1)}s`, W / 2, 48);
+  }
+
+  // Escudo: activo (cian, baja renglón si VELOCIDAD está en pantalla) o recargando
+  if (ship.shieldActive > 0 || ship.shieldCd > 0) {
+    const y = ship.speedBoost > 0 ? 70 : 48;
+    ctx.fillStyle = ship.shieldActive > 0
+      ? `rgba(${SHIELD_COLOR},0.95)`
+      : 'rgba(255,255,255,0.35)';
+    ctx.textAlign = 'center';
+    const secs = ship.shieldActive > 0 ? ship.shieldActive : ship.shieldCd;
+    ctx.fillText(`ESCUDO ${secs.toFixed(1)}s`, W / 2, y);
   }
 }
 
