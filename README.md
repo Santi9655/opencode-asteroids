@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `S`       | Cambiar skin |
 
 ## Puntuación
 
@@ -44,3 +45,4 @@ Luego visita `http://localhost:3000`.
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Power-up "Velocidad" (»», amarillo): al destruir un asteroide aparece en su posición (máx. 1 activo), multiplica el empuje ×1.8 durante 5 s; la rotación y demás atributos no cambian
+- 4 skins de nave (Clásica, Cometa, Murciélago, Carguero): se ciclan con `S` y la elección se guarda en `localStorage`
