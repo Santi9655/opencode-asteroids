@@ -32,6 +32,8 @@ const randInt = (min, max) => Math.floor(rand(min, max + 1));
 // ── Skins ──────────────────────────────────────────────────────────────────
 // Skin = silueta (polígono orientado a +x), color, llama del propulsor
 // y cola (x del plano trasero, origen de la llama).
+// Opcional: size (escala visual y de colisión, 1 por defecto) y
+// scoreMult (multiplicador de puntos, 1 por defecto).
 const SKINS = [
   {
     name:  'CLASICA',
@@ -61,10 +63,23 @@ const SKINS = [
     flame: 'rgba(255, 214, 0, 0.85)',
     tail:  -15,
   },
+  {
+    name:  'TITAN',
+    // Silueta clásica ×2 (la escala se aplica en el dibujo)
+    pts:   [[20, 0], [-12, -9], [-7, 0], [-12, 9]],
+    color: '#b18cff',
+    flame: 'rgba(177, 140, 255, 0.85)',
+    tail:  -8,
+    size:  2,      // el doble de grande: también colisiona con el doble de radio
+    scoreMult: 2,  // compensación: todos los puntos se cuentan al doble
+  },
 ];
 
 let skinIndex = 0;
 let skinToast = 0;   // segundos restantes para mostrar el nombre en pantalla
+
+const skinSize      = () => SKINS[skinIndex].size || 1;
+const skinScoreMult = () => SKINS[skinIndex].scoreMult || 1;
 
 try {
   const saved = Number(localStorage.getItem('asteroids_skin'));
@@ -149,7 +164,7 @@ class Asteroid {
     ];
   }
 
-  // Puntos al destruirlo (la Estrella Fugaz los triplica)
+  // Puntos al destruirlo (Estrella Fugaz ×3, y la skin TITAN multiplica aparte)
   getPoints() {
     return POINTS[this.size];
   }
@@ -181,7 +196,7 @@ class Ship {
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
+    this.radius = 12 * skinSize();
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
@@ -198,6 +213,9 @@ class Ship {
     if (this.speedBoost    > 0) this.speedBoost    -= dt;
     if (this.tripleShot    > 0) this.tripleShot    -= dt;
     if (this.shieldActive  > 0) this.shieldActive  -= dt;
+
+    // El radio de colisión sigue a la skin activa (cambiar de skin en pleno vuelo cuenta)
+    this.radius = 12 * skinSize();
 
     const ROT        = 3.5;      // rad/s
     const BASE_THRUST = 260;     // px/s²
@@ -222,7 +240,8 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
+    // El morro escala con la skin: las balas salen de la punta, no de adentro
+    const NOSE = 21 * skinSize();
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
     // Ráfaga triple: 3 balas en abanico (centro ±12°)
@@ -244,6 +263,8 @@ class Ship {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
+    // La skin TITAN se dibuja al doble: mismos puntos, escala en la matriz
+    ctx.scale(skinSize(), skinSize());
     ctx.strokeStyle = skin.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
@@ -269,12 +290,12 @@ class Ship {
 
     ctx.restore();
 
-    // Escudo activo: anillo cian pulsante alrededor de la nave
+    // Escudo activo: anillo cian pulsante alrededor de la nave (escala con ella)
     if (this.shieldActive > 0) {
       ctx.strokeStyle = `rgba(${SHIELD_COLOR},0.85)`;
       ctx.lineWidth   = 2;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, SHIELD_RADIUS + rand(-1, 1), 0, Math.PI * 2);
+      ctx.arc(this.x, this.y, SHIELD_RADIUS * skinSize() + rand(-1, 1), 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -579,7 +600,8 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += a.getPoints();
+        // La skin TITAN paga al doble (y se apila con la Estrella Fugaz ×3)
+        score += a.getPoints() * skinScoreMult();
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
         // El power-up aparece donde se destruyó el asteroide (máx. 1 activo)
@@ -634,6 +656,8 @@ function drawLifeIcon(x, y) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-Math.PI / 2);
+  // La miniatura de vida escala con la skin activa
+  ctx.scale(skinSize(), skinSize());
   ctx.strokeStyle = SKINS[skinIndex].color;
   ctx.lineWidth   = 1.2;
   ctx.lineJoin    = 'round';
@@ -657,8 +681,10 @@ function drawHUD() {
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
+  // El paso entre vidas escala con la skin para no superponerlas
+  const lifeStep = 22 * skinSize();
   for (let i = 0; i < lives; i++)
-    drawLifeIcon(W - 16 - i * 22, 18);
+    drawLifeIcon(W - 16 - i * lifeStep, 18);
 
   let y = 48;
   if (ship.speedBoost > 0) {
